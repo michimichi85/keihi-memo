@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>経費メモ</title>
+<style>
+  /* 色・余白・文字の大きさは、習慣トラッカーと同じ目もり */
+  :root{
+    --bg: #FCF1E4; --surface: #FFFCF7; --border: #F0DCC2;
+    --ink: #4A362B; --ink-soft: #7D604A; --accent-strong: #A33E14; --on-accent: #fff;
+    --danger: #B03A28;
+    --s2: 0.5rem; --s3: 0.75rem; --s4: 1rem; --s5: 1.5rem;
+    --r-md: 0.75rem;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg: #211712; --surface: #2A1D16; --border: #43301F; --ink: #F5E7D8; --ink-soft: #C9A889;
+      --accent-strong: #FFAB78; --on-accent: #211712; --danger: #FF8266; }
+  }
+  *{ box-sizing: border-box; }
+  body{ margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; line-height: 1.6; }
+  main{ max-width: 36rem; margin: 0 auto; padding: var(--s5) var(--s4); display: flex; flex-direction: column; gap: var(--s4); }
+  h1{ margin: 0; font-size: 1.5rem; }
+  .panel{ background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s4); }
+  form{ display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  label{ display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; color: var(--ink-soft); }
+  label.wide{ grid-column: 1 / -1; }
+  input{ font: inherit; font-size: 1rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border);
+    border-radius: 0.5rem; padding: var(--s2) var(--s3); min-height: 2.75rem; width: 100%; }
+  button{ font: inherit; font-weight: 700; border-radius: 0.5rem; min-height: 2.75rem; cursor: pointer; }
+  #add-btn{ grid-column: 1 / -1; border: none; background: var(--accent-strong); color: var(--on-accent); }
+  .del{ border: 1px solid var(--border); background: transparent; color: var(--ink-soft); font-size: 0.875rem; padding: 0 var(--s3); }
+  :focus-visible{ outline: 3px solid var(--accent-strong); outline-offset: 2px; }
+  #msg{ margin: 0; min-height: 1.6em; color: var(--danger); font-size: 0.875rem; }
+  table{ width: 100%; border-collapse: collapse; }
+  th, td{ padding: var(--s2); border-bottom: 1px solid var(--border); text-align: left; }
+  th{ font-size: 0.875rem; color: var(--ink-soft); font-weight: 700; }
+  td.yen, th.yen{ text-align: right; white-space: nowrap; }
+  td.day{ white-space: nowrap; }
+  #empty{ margin: 0; color: var(--ink-soft); }
+  .total{ margin: 0; text-align: right; font-size: 1.25rem; font-weight: 700; }
+  .sr-only{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .note{ margin: 0; font-size: 0.875rem; color: var(--ink-soft); }
+  @media (max-width: 420px){ form{ grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>🧾 経費メモ</h1>
+
+  <section class="panel" aria-label="経費を入れる">
+    <form id="form">
+      <label>日づけ<input type="date" id="day" required></label>
+      <label>金額(円)<input type="text" id="yen" inputmode="numeric" placeholder="例:3300" autocomplete="off"></label>
+      <label class="wide">なにに使ったか<input type="text" id="what" placeholder="例:インターネット代" autocomplete="off"></label>
+      <button type="submit" id="add-btn">追加</button>
+    </form>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section class="panel" aria-label="経費の一覧">
+    <p id="empty">まだ記録がありません。上から入れてみましょう。</p>
+    <table id="table" hidden>
+      <thead><tr><th>日づけ</th><th>なにに</th><th class="yen">金額</th><th><span class="sr-only">消す</span></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="total">合計 <span id="total">0</span> 円</p>
+  </section>
+
+  <p class="note">記録は、このブラウザの中にだけしまわれます(インターネットには送りません)。ほかのパソコンやスマホでは見えません。</p>
+</main>
+
+<script>
+  const KEY = 'keihi-memo';                 // ブラウザの中の、しまう場所の名前
+
+  // しまってある記録を出す(なければ、からっぽのリスト)
+  let items = [];
+  try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { items = []; }
+
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+  }
+
+  // 今日の日づけを「2026-12-23」の形で
+  function today(){
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  // 12345 → 「12,345」
+  function yenText(n){ return n.toLocaleString('ja-JP'); }
+
+  // 表と合計を、いまの items でかきなおす
+  function render(){
+    const rows = document.getElementById('rows');
+    rows.innerHTML = '';
+    const sorted = items.slice().sort((a, b) => b.day.localeCompare(a.day));   // 新しい日づけが上
+    for (const it of sorted){
+      const tr = document.createElement('tr');
+      const tdDay = document.createElement('td'); tdDay.className = 'day'; tdDay.textContent = it.day.replaceAll('-', '/');
+      const tdWhat = document.createElement('td'); tdWhat.textContent = it.what;
+      const tdYen = document.createElement('td'); tdYen.className = 'yen'; tdYen.textContent = yenText(it.yen) + ' 円';
+      const tdDel = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '消す';
+      del.setAttribute('aria-label', it.day + ' ' + it.what + ' を消す');
+      del.addEventListener('click', () => {
+        items = items.filter(x => x.id !== it.id);
+        save(); render();
+      });
+      tdDel.appendChild(del);
+      tr.append(tdDay, tdWhat, tdYen, tdDel);
+      rows.appendChild(tr);
+    }
+    document.getElementById('table').hidden = items.length === 0;
+    document.getElementById('empty').hidden = items.length !== 0;
+
+    // ★練習1:合計を計算する ─────────────────────────
+    //   items の中の、ひとつずつの it.yen を、ぜんぶたし算した数を total に入れる
+    let total = 0;
+    for (const it of items){
+      // ↓ この下の1行を書く
+    total=total+it.yen; 
+    }
+    // ─────────────────────────────────────────────
+    document.getElementById('total').textContent = yenText(total);
+  }
+
+  document.getElementById('day').value = today();
+
+  document.getElementById('form').addEventListener('submit', (e) => {
+    e.preventDefault();                                     // ページが読みこみなおしにならないように
+    const msg = document.getElementById('msg');
+    const day = document.getElementById('day').value || today();
+    const what = document.getElementById('what').value.trim() || '(メモなし)';
+    // 全角の数字(３３００)や「，」が入っていても、ふつうの数字にする
+    const raw = document.getElementById('yen').value
+      .replace(/[\uFF10-\uFF19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/[,\uFF0C円\s]/g, '');
+    const yen = Number(raw);
+
+    // ★練習2:金額が「1円以上の、ちゃんとした数」でなければ、追加しない ─────
+    //   ヒント:からっぽ → raw === ''  /  数でない → Number.isNaN(yen)  /  0以下 → yen <= 0
+    //   どれか1つでもあてはまったら、という意味の「または」は ||
+    if (raw === '' || Number.isNaN(yen) || yen <= 0) {
+      msg.textContent = '金額を、1円以上の数字で入れてください。';
+      return;
+    }
+    // ─────────────────────────────────────────────
+
+    items.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), day, what, yen: Math.round(yen) });
+    save(); render();
+    msg.textContent = '';
+    document.getElementById('what').value = '';
+    document.getElementById('yen').value = '';
+    document.getElementById('what').focus();
+  });
+
+  render();
+</script>
+</body>
+</html>
