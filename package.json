@@ -1,0 +1,11 @@
+{
+  "name": "keihi-memo",
+  "private": true,
+  "description": "経費メモ(HTML1枚のアプリ)の自動テスト",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "25.0.1"
+  }
+}

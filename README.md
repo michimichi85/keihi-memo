@@ -14,5 +14,14 @@
 ## 動かしかた(自分のPCで)
 `index.html` をダブルクリックするだけ。
 
+## 自動テスト
+- テストは `tests/app.test.js` にあります(合計・まちがった金額をはじく・消す・のこる・保存の失敗を知らせる、など11こ)
+- push するたびに、GitHub の Actions でテストが動きます(`.github/workflows/test.yml`)
+- 自分のPCで動かすとき:
+```
+npm install
+npm test
+```
+
 ## 作った人
 みちえ(2026-12-23)

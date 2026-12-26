@@ -41,6 +41,7 @@
   #empty{ margin: 0; color: var(--ink-soft); }
   .total{ margin: 0; text-align: right; font-size: 1.25rem; font-weight: 700; }
   .sr-only{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #save-warn{ margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--danger); border-radius: var(--r-md); color: var(--danger); background: var(--surface); font-size: 0.875rem; }
   .note{ margin: 0; font-size: 0.875rem; color: var(--ink-soft); }
   @media (max-width: 420px){ form{ grid-template-columns: 1fr; } }
 </style>
@@ -48,6 +49,8 @@
 <body>
 <main>
   <h1>🧾 経費メモ</h1>
+  <!-- 【監視 2026-12-26】保存や読みこみに失敗したら、ここに出す -->
+  <p id="save-warn" role="alert" hidden></p>
 
   <section class="panel" aria-label="経費を入れる">
     <form id="form">
@@ -75,11 +78,34 @@
   const KEY = 'keihi-memo';                 // ブラウザの中の、しまう場所の名前
 
   // しまってある記録を出す(なければ、からっぽのリスト)
+  // 【監視 2026-12-26】失敗したら、だまらずに知らせる
+  function warn(text){
+    const w = document.getElementById('save-warn');
+    w.textContent = text;
+    w.hidden = !text;
+  }
+
   let items = [];
-  try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { items = []; }
+  try {
+    const raw = localStorage.getItem(KEY);
+    items = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(items)) throw new Error('形がちがう');
+  } catch (e) {
+    items = [];
+    // こわれた記録は消さずに、べつの名前でとっておく(上書きして消さないため)
+    try { localStorage.setItem(KEY + '-broken-' + Date.now(), localStorage.getItem(KEY)); } catch (e2) {}
+    warn('しまってあった記録を読みこめませんでした。こわれた記録は、べつの場所にとってあります。');
+  }
 
   function save(){
-    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+    try {
+      localStorage.setItem(KEY, JSON.stringify(items));
+      warn('');
+      return true;
+    } catch (e) {
+      warn('記録を保存できませんでした。このまま閉じると、いまの記録が消えます。(プライベートモードや、ブラウザの保存がいっぱいのときに起きます)');
+      return false;
+    }
   }
 
   // 今日の日づけを「2026-12-23」の形で

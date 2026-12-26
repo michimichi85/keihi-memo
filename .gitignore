@@ -1,0 +1,5 @@
+# テストの道具(npm install で入る)は GitHub に送らない
+node_modules/
+# 作業のまとめ(自分用メモ)は公開しない
+2026-*.md
+*_まとめ*.md
